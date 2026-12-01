@@ -12,6 +12,15 @@ The initial import was commit `d2c9da47` ("Initial ng import").
 
 ## Changes
 
+### The Explorer no longer freezes Eclipse when files are saved or validated
+
+Any change below a pulled-up folder, even a saved file or a problem marker, refreshed that whole
+folder in the Parsley Explorer. Refreshing a folder makes the tree look inside every subfolder to
+see if it's expandable, which takes seconds on the UI thread (and gigabytes of garbage) in a
+project with a few hundred components. `PulledUpFolderRefresher` now refreshes only when
+something is added or removed, and only the folder it happened in. Adding or removing a
+component still refreshes the whole pulled-up folder.
+
 ### `/refreshGit`: git badges catch up with git run outside Eclipse
 
 After a commit, push, pull or checkout from a terminal or an agent, Eclipse's git badges

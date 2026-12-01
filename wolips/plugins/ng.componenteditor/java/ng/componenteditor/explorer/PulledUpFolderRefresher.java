@@ -9,7 +9,6 @@ import org.eclipse.core.resources.IResource;
 import org.eclipse.core.resources.IResourceChangeEvent;
 import org.eclipse.core.resources.IResourceChangeListener;
 import org.eclipse.core.resources.IResourceDelta;
-import org.eclipse.core.resources.IResourceDeltaVisitor;
 import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.core.runtime.CoreException;
 import org.eclipse.jdt.core.IJavaProject;
@@ -31,14 +30,18 @@ import org.eclipse.swt.widgets.Display;
  *       under {@code src/main/resources/}, or deletes one. The project node
  *       in the tree needs to be refreshed so the new folder appears (or the
  *       deleted one disappears) at the project root level.</li>
- *   <li><b>Contents of an existing pulled-up folder change</b> — e.g. the
- *       user drops files into {@code src/main/components}. JDT's base
+ *   <li><b>Something is added or removed inside a pulled-up folder</b> — e.g.
+ *       the user drops files into {@code src/main/components}. JDT's base
  *       content provider reacts to the resource delta on the
  *       <em>physical</em> location ({@code src/main} &gt; {@code components}),
  *       which is not the same TreeItem as the pulled-up node at the project
- *       root. So the pulled-up node's children never get refreshed unless
- *       we do it ourselves.</li>
+ *       root. So we refresh the folder it happened in ourselves.</li>
  * </ul>
+ *
+ * <p>Only additions and removals count. A changed file or a changed marker
+ * (every save and every validation) alters nothing in the tree's structure, and
+ * refreshing a folder makes the tree look inside each of its subfolders to see
+ * if they're expandable: seconds on the UI thread with a few hundred components.
  *
  * <p>Lifecycle:
  * <ul>
@@ -71,75 +74,17 @@ class PulledUpFolderRefresher implements IResourceChangeListener {
 			return;
 		}
 
-		// Two disjoint sets of refresh targets:
-		//   - projectsToRefresh: project root nodes whose pulled-up folder
-		//     list may have changed (folder added/removed).
-		//   - foldersToRefresh: pulled-up folder nodes whose contents have
-		//     changed (descendants added/removed).
-		// We never need both for the same project at the same time, but
-		// processing them separately keeps the refresh as targeted as
-		// possible — refreshing the project root would also work for the
-		// folder-contents case, but it's a much heavier operation.
-		Set<IProject> projectsToRefresh = new HashSet<>();
-		Set<IFolder> foldersToRefresh = new HashSet<>();
-
+		Targets targets;
 		try {
-			delta.accept(new IResourceDeltaVisitor() {
-				@Override
-				public boolean visit(IResourceDelta d) throws CoreException {
-					IResource resource = d.getResource();
-
-					// Stop descending into projects that are closed or absent
-					if (resource instanceof IProject) {
-						IProject p = (IProject) resource;
-						if (!p.isOpen() || !p.isAccessible()) {
-							return false;
-						}
-						return true;
-					}
-
-					if (!(resource instanceof IFolder)) {
-						// Continue descending into the workspace root and projects
-						return true;
-					}
-
-					IFolder folder = (IFolder) resource;
-					int kind = d.getKind();
-
-					// Case 1: the pulled-up folder itself was added or removed.
-					// We need to refresh the project root so the pulled-up
-					// folder list is recomputed.
-					if (kind == IResourceDelta.ADDED || kind == IResourceDelta.REMOVED) {
-						if (isPulledUpCandidate(folder)) {
-							projectsToRefresh.add(folder.getProject());
-							return false; // children handled by the refresh
-						}
-						// Not a pulled-up folder — keep descending in case
-						// a pulled-up folder is nested deeper (e.g. an
-						// ng-style components/ folder under src/main/resources/).
-						return true;
-					}
-
-					// Case 2: the folder itself changed (its contents). If
-					// this folder is one of our pulled-up ones, refresh it
-					// directly so its visible children update.
-					if (kind == IResourceDelta.CHANGED && isPulledUpCandidate(folder)) {
-						foldersToRefresh.add(folder);
-						// Keep descending — JDT will handle deeper resource
-						// deltas on its own once the parent is refreshed, but
-						// we want to keep visiting for any nested pulled-up
-						// folders too.
-						return true;
-					}
-
-					return true;
-				}
-			});
+			targets = targets(delta);
 		}
 		catch (CoreException e) {
 			// Visitor cannot fail in our implementation; ignore
 			return;
 		}
+
+		Set<IProject> projectsToRefresh = targets.projects();
+		Set<IFolder> foldersToRefresh = targets.folders();
 
 		if (projectsToRefresh.isEmpty() && foldersToRefresh.isEmpty()) {
 			return;
@@ -170,6 +115,66 @@ class PulledUpFolderRefresher implements IResourceChangeListener {
 				_viewer.refresh(folder);
 			}
 		});
+	}
+
+	/**
+	 * What to refresh after a change.
+	 *
+	 * @param projects projects whose set of pulled-up folders may have changed
+	 * @param folders folders in a pulled-up folder (or the pulled-up folder itself) that
+	 *            had something added to or removed from them
+	 */
+	record Targets(Set<IProject> projects, Set<IFolder> folders) {
+	}
+
+	/** Works out what the tree has to refresh after the given change. */
+	static Targets targets(IResourceDelta delta) throws CoreException {
+		Set<IProject> projects = new HashSet<>();
+		Set<IFolder> folders = new HashSet<>();
+
+		delta.accept(d -> {
+			IResource resource = d.getResource();
+
+			// Stop descending into projects that are closed or absent
+			if (resource instanceof IProject project) {
+				return project.isAccessible();
+			}
+
+			boolean structural = d.getKind() == IResourceDelta.ADDED || d.getKind() == IResourceDelta.REMOVED
+					// A file that became a folder, or the reverse
+					|| (d.getFlags() & IResourceDelta.TYPE) != 0;
+			if (!structural) {
+				return true;
+			}
+
+			// The set of pulled-up folders changed: the project's children are recomputed
+			if (resource instanceof IFolder folder && isPulledUpCandidate(folder)) {
+				projects.add(folder.getProject());
+				return false;
+			}
+
+			// Something came or went inside a pulled-up folder
+			if (resource.getParent() instanceof IFolder parent && isInPulledUpFolder(parent)) {
+				folders.add(parent);
+				return false;
+			}
+
+			// Keep descending, a pulled-up folder may be nested deeper (e.g. an ng-style
+			// components/ folder under src/main/resources/)
+			return true;
+		});
+
+		return new Targets(projects, folders);
+	}
+
+	/** Whether the folder is a pulled-up folder or lies within one. */
+	private static boolean isInPulledUpFolder(IFolder folder) {
+		for (IResource r = folder; r instanceof IFolder f; r = r.getParent()) {
+			if (isPulledUpCandidate(f)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
