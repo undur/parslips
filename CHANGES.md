@@ -45,10 +45,11 @@ open projects' without `project`), and `/refreshProject` does the same after its
 session that refreshes before handing back leaves the badges current. EGit is an optional
 dependency: without it, `/refreshGit` says so and `/refreshProject` skips the rescan.
 
-### New-project templates: ng 0.1.7, wonder-slim 8.1.4, wo-adaptor-jetty 0.12.6
+### New-project templates: ng 0.1.7, wonder-slim 8.1.5, wo-adaptor-jetty 0.12.6
 
-New ng-objects projects use ng 0.1.7; new WebObjects projects use wonder-slim 8.1.4 and
-wo-adaptor-jetty 0.12.6. The other pinned versions are the latest stable releases already:
+New ng-objects projects use ng 0.1.7; new WebObjects projects use wonder-slim 8.1.5 and
+wo-adaptor-jetty 0.12.6. Wonder-slim 8.1.5 is the release where a template edit in development
+reaches every language's definition of a component, not only the first rendered after the edit. The other pinned versions are the latest stable releases already:
 vermilingua 1.2.0, slf4j-simple 2.0.20, and JUnit 6.1.3 in the plain Maven library template.
 
 ### Opening an element's `.api` works again
