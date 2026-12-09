@@ -39,6 +39,41 @@
 				<p class="tagline">What's new in Parsley Template Editor</p>
 			</div>
 
+			<!-- December 9, 2026 -->
+			<div class="card">
+				<h2 class="date-header">December 9, 2026</h2>
+
+				<div class="changelog-entry">
+					<h3>Generic types, followed all the way up</h3>
+					<p>A key declared with a type variable, like <code>E selectedObject()</code> on a generic base page, now resolves however far up the hierarchy it's declared. Before, the editor only looked one superclass up, so with <code>EmployeePage extends EditPage&lt;Employee&gt;</code> and the accessor on a base class above <code>EditPage</code>, <code>selectedObject</code> had no type: no completion after <code>selectedObject.</code>, and no checks on the keys after it.</p>
+					<ul>
+						<li><strong>Any depth, any names.</strong> Type arguments are carried through superclasses and interfaces to the class that declares the key, whatever each class calls its type variable.</li>
+						<li><strong>From one key to the next.</strong> <code>holder.value</code> resolves to <code>Employee</code> when <code>holder</code> returns <code>Holder&lt;Employee&gt;</code>, and so on through nested types and <code>? extends</code> wildcards.</li>
+						<li><strong>Overrides that only restate a type for the editor can go.</strong> <code>public Employee selectedObject() { return super.selectedObject(); }</code> is no longer needed.</li>
+					</ul>
+					<p>A type variable nothing fills in (in a generic component's own template, say) stays unknown, as before, so it never causes false errors.</p>
+				</div>
+
+				<div class="changelog-entry">
+					<h3>No more freezes when saving</h3>
+					<p>In a project with a few hundred components, saving a file or having templates validated could freeze Eclipse for seconds at a time, longer while an agent validated templates, and fill the heap with garbage. The Explorer refreshed whole pulled-up folders on every change, even a new problem marker. It now refreshes only when something is added or removed, and only the folder it happened in.</p>
+				</div>
+
+				<div class="changelog-entry">
+					<h3>Git badges that keep up</h3>
+					<p>After a commit, push or pull from a terminal or an agent, Eclipse's git badges (ahead/behind counts, dirty markers, the branch) used to show the old state until you touched git in Eclipse. The dev server's new <code>/refreshGit</code> rescans the repositories, and <code>/refreshProject</code> does it too, so an agent that refreshes before handing back leaves the badges current.</p>
+				</div>
+
+				<div class="changelog-entry">
+					<h3>Smaller things</h3>
+					<ul>
+						<li>Opening the <code>.api</code> of an element without a template (a dynamic element class) works again. Its API tab edits the <code>.apiext</code>, or offers to create one from the <code>.api</code>.</li>
+						<li>New WebObjects projects are what a new wonder-slim 8.1 app is today: routes declared with <code>ERXRouter</code>, no <code>DirectAction</code>, an inline-bindings <code>Main</code>, and a pom that builds with no Maven settings.</li>
+						<li>New projects use ng 0.1.7, wonder-slim 8.1.5, wo-adaptor-jetty 0.12.6 and vermilingua 1.2.0. Wonder-slim 8.1.5 shows a template edit in every language in development, not only the first one rendered.</li>
+					</ul>
+				</div>
+			</div>
+
 			<!-- October 18, 2026 -->
 			<div class="card">
 				<h2 class="date-header">October 18, 2026</h2>
