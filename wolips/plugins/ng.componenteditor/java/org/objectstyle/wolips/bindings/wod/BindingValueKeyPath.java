@@ -11,6 +11,7 @@ import org.eclipse.jdt.core.IMethod;
 import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.JavaModelException;
 import org.objectstyle.wolips.bindings.utils.BindingReflectionUtils;
+import org.objectstyle.wolips.bindings.wod.GenericTypeResolver.GenericType;
 import org.objectstyle.wolips.locate.LocateException;
 
 public class BindingValueKeyPath {
@@ -21,6 +22,12 @@ public class BindingValueKeyPath {
   private String[] _bindingKeyNames;
 
   private BindingValueKey[] _bindingKeys;
+
+  /**
+   * What each of {@link #_bindingKeys} yields, type arguments included (same indexes; an entry is
+   * null when unknown). Kept here rather than on the keys, which are shared between keypaths.
+   */
+  private GenericType[] _resolvedTypes;
 
   private String _originalKeyPath;
 
@@ -144,8 +151,10 @@ public class BindingValueKeyPath {
       else {
         int invalidKeyNum = -1;
         IType currentType = _contextType;
-        BindingValueKey currentBinding = null;
+        // The current type with its type arguments, handed from each key to the next.
+        GenericType currentGenericType = GenericType.of(_contextType);
         List<BindingValueKey> bindingKeysList = new LinkedList<BindingValueKey>();
+        List<GenericType> resolvedTypesList = new LinkedList<GenericType>();
         // Set while the current value is a wonder-slim RouteKeys: its keys are this class's
         // constants, not accessors (see RouteKeysSupport).
         IType constantsClass = null;
@@ -167,11 +176,15 @@ public class BindingValueKeyPath {
             }
             _gettable = Boolean.TRUE;
             BindingValueKey bindingKey = new BindingValueKey(_bindingKeyNames[keyNum], constant.getDeclaringType(), constant, javaProject, cache);
+            currentGenericType = bindingKey.resolveType(currentGenericType);
             bindingKeysList.add(bindingKey);
-            currentBinding = bindingKey;
+            resolvedTypesList.add(currentGenericType);
             // A constant can itself be a RouteKeys (RouteKeys web = RouteKeys.of( Web.class )).
             constantsClass = org.objectstyle.wolips.bindings.utils.RouteKeysSupport.constantsClass(constant);
-            currentType = constantsClass != null ? constantsClass : bindingKey.getNextType(currentBinding);
+            if (constantsClass != null) {
+              currentGenericType = GenericType.of(constantsClass);
+            }
+            currentType = currentGenericType == null ? null : currentGenericType.type();
             continue;
           }
 
@@ -185,8 +198,9 @@ public class BindingValueKeyPath {
               _settable = Boolean.TRUE;
               BindingValueKey bindingKey = bindingMutatorKeys.get(0);
               bindingKeysList.add(bindingKey);
+              resolvedTypesList.add(null);
               currentType = null;
-              currentBinding = bindingKey;
+              currentGenericType = null;
             }
           }
           else if (!bindingAccessorKeys.isEmpty()) {
@@ -194,14 +208,16 @@ public class BindingValueKeyPath {
             _gettable = Boolean.TRUE;
             // NTS: Deal with multiple matches ...
             BindingValueKey bindingKey = bindingAccessorKeys.get(0);
+            currentGenericType = bindingKey.resolveType(currentGenericType);
             bindingKeysList.add(bindingKey);
-            currentType = bindingKey.getNextType(currentBinding);
-            currentBinding = bindingKey;
+            resolvedTypesList.add(currentGenericType);
+            currentType = currentGenericType == null ? null : currentGenericType.type();
             // An accessor answering a RouteKeys: the next key is one of its class's constants.
             IType routeKeysClass = org.objectstyle.wolips.bindings.utils.RouteKeysSupport.constantsClass(bindingKey.getBindingMember());
             if (routeKeysClass != null) {
               constantsClass = routeKeysClass;
               currentType = routeKeysClass;
+              currentGenericType = GenericType.of(routeKeysClass);
             }
           }
           
@@ -263,6 +279,7 @@ public class BindingValueKeyPath {
         }
 
         _bindingKeys = bindingKeysList.toArray(new BindingValueKey[bindingKeysList.size()]);
+        _resolvedTypes = resolvedTypesList.toArray(new GenericType[resolvedTypesList.size()]);
       }
 
       // ... I have no idea why this was here.  I wish I had commented it originally
@@ -420,27 +437,29 @@ public class BindingValueKeyPath {
     return lastBindingKey;
   }
 
-  public BindingValueKey getNextToLastBindingKey() {
-    BindingValueKey nextToLastBindingKey;
-    if (_bindingKeys.length > 1) {
-      nextToLastBindingKey = _bindingKeys[_bindingKeys.length - 2];
+  /** The type the last key yields (generics resolved), or the context type for a keypath without keys. */
+  public IType getLastType() throws JavaModelException {
+    if (getLastBindingKey() == null) {
+      return _contextType;
     }
-    else {
-      nextToLastBindingKey = null;
-    }
-    return nextToLastBindingKey;
+    return typeYieldedByKey(_bindingKeys.length - 1);
   }
 
-  public IType getLastType() throws JavaModelException {
-    BindingValueKey lastBindingKey = getLastBindingKey();
-    IType lastType;
-    if (lastBindingKey != null) {
-      lastType = lastBindingKey.getNextType(getNextToLastBindingKey());
+  /**
+   * The type the last key is looked up on: the context type for a single key, else what the
+   * previous key yields (generics resolved).
+   */
+  public IType getTypeBeforeLastKey() {
+    if (_bindingKeys == null || _bindingKeys.length < 2) {
+      return _contextType;
     }
-    else {
-      lastType = _contextType;
-    }
-    return lastType;
+    return typeYieldedByKey(_bindingKeys.length - 2);
+  }
+
+  /** What the key at {@code index} yields, as resolved while walking the keypath; null when unknown. */
+  private IType typeYieldedByKey(int index) {
+    final GenericType resolved = _resolvedTypes[index];
+    return resolved == null ? null : resolved.type();
   }
 
   public List<BindingValueKey> getPartialMatchesForLastBindingKey(boolean allowInheritanceDuplicates) throws JavaModelException {
@@ -465,23 +484,18 @@ public class BindingValueKeyPath {
       bindingKeysList = BindingReflectionUtils.getBindingKeys(_javaProject, getLastType(), _originalKeyPath, false, BindingReflectionUtils.ACCESSORS_ONLY, allowInheritanceDuplicates, _cache);
     }
     else {
-      String partialBindingKeyName;
-      BindingValueKey lastBindingKey;
-      if (_bindingKeyNames.length == _bindingKeys.length) {
-        partialBindingKeyName = getLastBindingKeyName();
-        lastBindingKey = getNextToLastBindingKey();
-      }
-      else {
-        partialBindingKeyName = getLastBindingKeyName();
-        lastBindingKey = getLastBindingKey();
-      }
+      String partialBindingKeyName = getLastBindingKeyName();
+      // The key before the partial one: when every name resolved to a key the partial name is the
+      // last key itself, so its receiver is the key before it; otherwise the partial name didn't
+      // resolve and its receiver is the last key that did.
+      int receiverKeyIndex = (_bindingKeyNames.length == _bindingKeys.length) ? _bindingKeys.length - 2 : _bindingKeys.length - 1;
 
       IType lastType;
-      if (lastBindingKey == null) {
+      if (receiverKeyIndex < 0) {
         lastType = _contextType;
       }
       else {
-        lastType = lastBindingKey.getNextType(getNextToLastBindingKey());
+        lastType = typeYieldedByKey(receiverKeyIndex);
       }
 
       if (lastType != null) {

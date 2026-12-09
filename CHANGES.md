@@ -12,6 +12,21 @@ The initial import was commit `d2c9da47` ("Initial ng import").
 
 ## Changes
 
+### Generic types resolve through any depth of inheritance
+
+A key declared with a type variable (`E selectedObject()` on a generic base page) resolved only
+when the component class's immediate superclass bound that variable, under the same name. Across
+a deeper chain (`EmployeePage extends EditPage<Employee>`, `EditPage<U> extends ViewPage<U>`,
+`ViewPage<E>` declaring the accessor) the type stayed unknown: no completion, no validation of
+the keys after it, and projects added overrides whose only purpose was to restate the type for
+the editor. The new `GenericTypeResolver` walks the supertypes (superclasses and interfaces) from
+the class the key is read on to the one declaring it, substituting type arguments at every step,
+whatever the variables are called. The keypath now also carries type arguments from one key to
+the next, so `holder.value` resolves when `holder` returns `Holder<Employee>`; that state lives on
+the keypath, not on the shared, cached `BindingValueKey`s. Upper-bounded wildcards read as their
+bound. A type variable nothing binds (a generic component, a raw supertype, a method's own type
+parameter) stays unknown, so it doesn't produce false errors.
+
 ### The Explorer no longer freezes Eclipse when files are saved or validated
 
 Any change below a pulled-up folder, even a saved file or a problem marker, refreshed that whole

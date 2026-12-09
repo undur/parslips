@@ -1,12 +1,10 @@
 package org.objectstyle.wolips.bindings.wod;
 
-import org.eclipse.jdt.core.IField;
 import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.IMember;
-import org.eclipse.jdt.core.IMethod;
 import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.JavaModelException;
-import org.eclipse.jdt.core.Signature;
+import org.objectstyle.wolips.bindings.wod.GenericTypeResolver.GenericType;
 
 public class BindingValueKey implements Comparable<BindingValueKey> {
   private String _bindingName;
@@ -19,7 +17,8 @@ public class BindingValueKey implements Comparable<BindingValueKey> {
 
   private TypeCache _cache;
   
-  private BindingValueKey _parent;
+  /** Whether {@link #_nextType} holds the answer (which may be null: a primitive, or an unknown type). */
+  private boolean _nextTypeResolved;
 
   protected IJavaProject _javaProject;
   
@@ -57,47 +56,39 @@ public class BindingValueKey implements Comparable<BindingValueKey> {
     return _bindingMember;
   }
 
-  private String getMemberTypeName(IMember member) throws JavaModelException {
-	  String result = null;
-	  if (member != null) {
-		  if (member instanceof IMethod) {
-			  result = ((IMethod) member).getReturnType();
-		  }
-		  else {
-			  result = ((IField) member).getTypeSignature();
-		  }
-	  }
- 	  return result;
-  }
-  
-  private String getNextTypeName() {
-    try {
-      String nextTypeName;
-      if (_nextType != null) {
-        nextTypeName = Signature.createTypeSignature(_nextType.getFullyQualifiedName(),true);
-      }
-      else {
-      	nextTypeName = getMemberTypeName(_bindingMember);
-      }
-      return nextTypeName;
-    }
-    catch (JavaModelException e) {
-      throw new RuntimeException("Failed to get the next type name for " + _bindingMember + ".", e);
-    }
-  }
-
+  /**
+   * The type this key yields when nothing is known about its receiver's type arguments: the member's
+   * type, with type variables substituted from the supertype chain of the type it was found on
+   * ({@code EmployeePage extends EditPage<Employee>} makes an inherited {@code E selectedObject()}
+   * yield {@code Employee}). Cached: the answer depends only on this key.
+   */
   public IType getNextType() throws JavaModelException {
-	  if (_nextType == null) {
-		  _nextType = resolveNextType(null);
-	  }
-	  return _nextType;
-  }
-  
-  public IType getNextType(BindingValueKey parentBinding) throws JavaModelException {
-    if (_nextType == null) {
-      _nextType = resolveNextType(parentBinding);
+    if (!_nextTypeResolved) {
+      final GenericType resolved = resolveType(GenericType.of(_bindingDeclaringType));
+      _nextType = resolved == null ? null : resolved.type();
+      _nextTypeResolved = true;
     }
     return _nextType;
+  }
+
+  /**
+   * The type this key yields when read on {@code receiver}, type arguments included, so a keypath
+   * can hand it on to its next key: {@code holder.value}, where {@code holder} returns
+   * {@code Holder<Employee>}, resolves {@code value}'s {@code T} to {@code Employee}.
+   *
+   * <p>Not cached on the key: keys are shared between keypaths (they're cached per type), and the
+   * same key yields different types on differently parameterized receivers.
+   *
+   * @param receiver the previous key's resolved type, or the component's type for a first key; used
+   *        only when it's the type this key was found on, else this key's own type stands in
+   */
+  public GenericType resolveType(GenericType receiver) throws JavaModelException {
+    GenericType effectiveReceiver = receiver;
+    if (receiver == null || receiver.type() == null || _bindingDeclaringType == null
+        || !receiver.type().getFullyQualifiedName('.').equals(_bindingDeclaringType.getFullyQualifiedName('.'))) {
+      effectiveReceiver = GenericType.of(_bindingDeclaringType);
+    }
+    return GenericTypeResolver.memberType(effectiveReceiver, _bindingMember, _cache);
   }
 
   public boolean isLeaf() throws JavaModelException {
@@ -115,105 +106,8 @@ public class BindingValueKey implements Comparable<BindingValueKey> {
     return isLeaf;
   }
 
-  private IType resolveNextType(BindingValueKey parentBinding) throws JavaModelException {
-    String nextTypeName = getNextTypeName();
-    if (nextTypeName == null || nextTypeName.length() == 0) {
-      return null;
-    }
-    String typeSignatureName = Signature.getSignatureSimpleName(Signature.getElementType(nextTypeName));
-    if (parentBinding != null) {
-      _parent = parentBinding;
-    } else {
-      _parent = this;
-    }
-      
-    // Q: This is probably one of the most convoluted pieces of code I have written in wolips
-    //    Nothing to see here.. it appears to work, move along.
-    
-    // Resolve type name for binding
-    BindingValueKey binding = this;
-    IType declaringType = getDeclaringType();
-    String lastTypeName = null;
-    while(isGenericType(nextTypeName, declaringType) && !nextTypeName.equals(lastTypeName)) {
-      lastTypeName = nextTypeName;
-      typeSignatureName = Signature.getSignatureSimpleName(Signature.getElementType(nextTypeName));
-
-      String[] declaringTypeParameters = declaringType.getTypeParameterSignatures();
-      String[] declaringTypeArgs = binding._parent._bindingDeclaringType.getTypeParameterSignatures();
-      String[] memberTypeArgs = Signature.getTypeArguments(getMemberTypeName(binding._parent._bindingMember));
-      String superclassTypeSignature = binding._parent._bindingDeclaringType.getSuperclassTypeSignature();
-      String[] superTypeArgs = superclassTypeSignature != null ? Signature.getTypeArguments(binding._parent._bindingDeclaringType.getSuperclassTypeSignature()) : new String[0];
-
-      /* Resolve next type using generic type arguments
-       * 
-       * This iterates over the declaring type's parameter list to find the index of the type value,
-       * it then checks the declaring type for a matching argument, if none is found it defers to the 
-       * superclass type signature for a match, lastly it will check the the binding member 
-       * (corresponding method or field) for type args.
-       * If no match is found it will fall through and fail to resolve the type.
-       */
-      
-      for (int i = 0; i < declaringTypeParameters.length; i++) {
-        String param = declaringTypeParameters[i];
-        String currentParameterType = Signature.getTypeVariable(param);
-        // If the typeSignature name is he same as the declaring type parameter we know what parameter index to look for
-        if (typeSignatureName.equals(currentParameterType)) {
-          // Try declared type arguments first
-          if (i < declaringTypeArgs.length) {
-            nextTypeName = Signature.createTypeSignature(Signature.getTypeVariable(declaringTypeArgs[i]), false);            
-            binding = binding._parent;
-            declaringType = binding._bindingDeclaringType;
-            break;
-          }
-          // Next check the type parameters of the superclass for a match
-          if (superTypeArgs.length > 0) {
-            String superTypeName = Signature.getTypeErasure(binding._parent._bindingDeclaringType.getSuperclassName());
-            IType superType = _cache.getTypeForNameInType(Signature.createTypeSignature(superTypeName, false), binding._parent._bindingDeclaringType); 
-            String[] superTypeParameters = superType.getTypeParameterSignatures();
-            boolean found = false;
-            for (int j = 0; j < superTypeParameters.length; j++) {
-              if (typeSignatureName.equals(Signature.getTypeVariable(superTypeParameters[j]))) {
-                nextTypeName = superTypeArgs[j];
-                binding = binding._parent;
-                declaringType = binding._bindingDeclaringType;
-                found = true;
-                break;
-              }
-            }
-            if (found)
-              break;
-          }
-          // Last chance binding type parameter on method or field next
-          if (i < memberTypeArgs.length) {
-            nextTypeName = memberTypeArgs[i];
-            declaringType = binding._parent.getDeclaringType();
-            break;
-          }
-
-        }
-      }
-    }
-            
-    String nextTypeNameErasure = Signature.getTypeErasure(nextTypeName);
-    IType nextType = _cache.getTypeForNameInType(nextTypeNameErasure, declaringType);
-    return nextType;
-  }
-
-  private static boolean isGenericType(String typeName, IType declaringType) throws JavaModelException {    
-    String[] typeParameters = declaringType.getTypeParameterSignatures();
-    String typeVariable = Signature.getSignatureSimpleName(typeName);
-    
-    for (int i = 0; i < typeParameters.length; i++) {
-      String currentParameterType = Signature.getTypeVariable(typeParameters[i]);
-      if (typeVariable.equals(currentParameterType))
-        return true;
-    }
-    
-    return false;
-  }
-  
   @Override
   public String toString() {
-    return "[BindingKey: bindingName = " + _bindingName + "; bindingMember = " + _bindingMember + "; parent = " + ((_parent != null && _parent != this) ? _parent.toString() : "null") + "]";
+    return "[BindingKey: bindingName = " + _bindingName + "; bindingMember = " + _bindingMember + "]";
   }
 }
