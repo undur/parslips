@@ -1,5 +1,7 @@
 package org.objectstyle.wolips.bindings.wod;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
@@ -9,6 +11,8 @@ import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.jdt.core.IImportDeclaration;
 import org.eclipse.jdt.core.IJavaProject;
+import org.eclipse.jdt.core.IMember;
+import org.eclipse.jdt.core.IMethod;
 import org.eclipse.jdt.core.IPackageFragment;
 import org.eclipse.jdt.core.IType;
 import org.eclipse.jdt.core.ITypeHierarchy;
@@ -17,6 +21,7 @@ import org.eclipse.jdt.core.Signature;
 import org.eclipse.jdt.internal.corext.util.JavaModelUtil;
 import org.objectstyle.wolips.bindings.api.ApiCache;
 import org.objectstyle.wolips.bindings.utils.BindingReflectionUtils;
+import org.objectstyle.wolips.bindings.utils.KeyValueCodingNames;
 import org.objectstyle.wolips.core.resources.types.LimitedLRUCache;
 import org.objectstyle.wolips.core.resources.types.SubTypeHierarchyCache;
 import org.objectstyle.wolips.core.resources.types.SuperTypeHierarchyCache;
@@ -244,10 +249,48 @@ public class TypeCache {
       }
     }
 
+    /**
+     * The members key-value coding finds for the key {@code name}, best first, each as a key
+     * named {@code name}.
+     *
+     * <p>Goes from the key to the member names KVC tries for it ({@link KeyValueCodingNames}),
+     * not from members to derived key names: {@code URL} and {@code uRL} both reach
+     * {@code getURL()}, and a field {@code aFooBar} mustn't stand in for {@code getAFOOBar()}
+     * when the key is {@code aFOOBar}. So every member whose name starts like a candidate
+     * (ignoring case) is collected from the whole hierarchy, without stopping at the first, and
+     * only those KVC actually tries are kept, case-sensitively, in the order it tries them.
+     * Within one rank the hierarchy order stands, so a subclass's member wins over its
+     * superclass's.
+     */
     private List<BindingValueKey> getBindingKeys(IJavaProject javaProject, String name, int accessorsOrMutators) throws JavaModelException {
-      return BindingReflectionUtils.getBindingKeys(javaProject, _type, name, true, accessorsOrMutators, false, TypeCache.this)
-                                   // filter out case-insensitive matches by performing an exact check
-                                   .stream().filter(bvk -> bvk.getBindingName().equals(name)).toList();
+      if (name.isEmpty()) {
+        return List.of();
+      }
+      final boolean forWriting = accessorsOrMutators == BindingReflectionUtils.MUTATORS_ONLY;
+      // Duplicates allowed: name() and getName() both derive the key "name", and dropping the
+      // later one would lose the member KVC prefers. The ranking below orders them instead.
+      final List<BindingValueKey> candidates = BindingReflectionUtils.getBindingKeys(javaProject, _type, name, false, accessorsOrMutators, true, TypeCache.this);
+
+      record Ranked(int rank, BindingValueKey key) {
+      }
+      final List<Ranked> found = new ArrayList<>();
+      for (BindingValueKey candidate : candidates) {
+        final IMember member = candidate.getBindingMember();
+        if (member == null) {
+          // A collection operator (@count): no member, matched by name.
+          if (name.equals(candidate.getBindingName())) {
+            found.add(new Ranked(-1, candidate));
+          }
+          continue;
+        }
+        final int rank = KeyValueCodingNames.rank(name, member.getElementName(), member instanceof IMethod, forWriting);
+        if (rank >= 0) {
+          found.add(new Ranked(rank, candidate.getBindingName().equals(name) ? candidate : new BindingValueKey(name, _type, member, javaProject, TypeCache.this)));
+        }
+      }
+      // List.sort is stable: equal ranks keep the hierarchy order.
+      found.sort(Comparator.comparingInt(Ranked::rank));
+      return found.stream().map(Ranked::key).toList();
     }
 
   	/**

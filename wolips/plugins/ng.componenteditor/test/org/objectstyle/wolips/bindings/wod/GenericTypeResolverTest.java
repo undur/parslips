@@ -2,18 +2,8 @@ package org.objectstyle.wolips.bindings.wod;
 
 import static org.junit.Assert.*;
 
-import java.io.ByteArrayInputStream;
-import java.nio.charset.StandardCharsets;
-
-import org.eclipse.core.resources.IFolder;
-import org.eclipse.core.resources.IProject;
-import org.eclipse.core.resources.IProjectDescription;
-import org.eclipse.core.resources.ResourcesPlugin;
-import org.eclipse.core.runtime.NullProgressMonitor;
-import org.eclipse.jdt.core.IClasspathEntry;
 import org.eclipse.jdt.core.IJavaProject;
 import org.eclipse.jdt.core.IType;
-import org.eclipse.jdt.core.JavaCore;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -28,39 +18,25 @@ import org.junit.Test;
  */
 public class GenericTypeResolverTest {
 
-	private static IProject _project;
+	private static JavaTestProject _project;
 
 	private static IJavaProject _javaProject;
 
 	@BeforeClass
 	public static void createJavaProject() throws Exception {
-		final NullProgressMonitor monitor = new NullProgressMonitor();
-		_project = ResourcesPlugin.getWorkspace().getRoot().getProject("GenericTypeResolverTest");
-		if (_project.exists()) {
-			_project.delete(true, true, monitor);
-		}
-		_project.create(monitor);
-		_project.open(monitor);
-		final IProjectDescription description = _project.getDescription();
-		description.setNatureIds(new String[] { JavaCore.NATURE_ID });
-		_project.setDescription(description, monitor);
-
-		final IFolder src = _project.getFolder("src");
-		src.create(true, true, monitor);
-		src.getFolder("p").create(true, true, monitor);
-		_javaProject = JavaCore.create(_project);
-		_javaProject.setRawClasspath(new IClasspathEntry[] { JavaCore.newSourceEntry(src.getFullPath()) }, _project.getFullPath().append("bin"), monitor);
+		_project = new JavaTestProject("GenericTypeResolverTest");
+		_javaProject = _project.javaProject();
 
 		// The shape of a typical page hierarchy: the type argument is given at the bottom, the
 		// accessor declared three levels up, and every level names its type variable differently.
-		write("ViewPage", "public abstract class ViewPage<E> { public E selectedObject() { return null; } }");
-		write("Middle", "public abstract class Middle<M> extends ViewPage<M> {}");
-		write("EditPage", "public abstract class EditPage<U> extends Middle<U> {}");
-		write("HasSelection", "public interface HasSelection<S> { S selection(); }");
-		write("Holder", "public class Holder<T> { public T value() { return null; } }");
-		write("Company", "public class Company { public Object title() { return null; } }");
-		write("Employee", "public class Employee { public Object cprnr() { return null; } public Holder<Company> employer() { return null; } }");
-		write("EmployeePage", """
+		_project.write("ViewPage", "public abstract class ViewPage<E> { public E selectedObject() { return null; } }");
+		_project.write("Middle", "public abstract class Middle<M> extends ViewPage<M> {}");
+		_project.write("EditPage", "public abstract class EditPage<U> extends Middle<U> {}");
+		_project.write("HasSelection", "public interface HasSelection<S> { S selection(); }");
+		_project.write("Holder", "public class Holder<T> { public T value() { return null; } }");
+		_project.write("Company", "public class Company { public Object title() { return null; } }");
+		_project.write("Employee", "public class Employee { public Object cprnr() { return null; } public Holder<Company> employer() { return null; } }");
+		_project.write("EmployeePage", """
 				public abstract class EmployeePage extends EditPage<Employee> implements HasSelection<Company> {
 					public Holder<Employee> holder() { return null; }
 					public Holder<? extends Employee> wildcardHolder() { return null; }
@@ -69,24 +45,17 @@ public class GenericTypeResolverTest {
 					public <X> X anything() { return null; }
 				}""");
 		// The page itself generic: nothing binds E, so it stays unknown rather than being guessed.
-		write("GenericPage", "public abstract class GenericPage<G> extends ViewPage<G> {}");
-		write("RawPage", "@SuppressWarnings(\"rawtypes\") public abstract class RawPage extends ViewPage {}");
-	}
-
-	private static void write(String className, String body) throws Exception {
-		final String source = "package p;\n\n" + body + "\n";
-		_project.getFolder("src/p").getFile(className + ".java").create(new ByteArrayInputStream(source.getBytes(StandardCharsets.UTF_8)), true, new NullProgressMonitor());
+		_project.write("GenericPage", "public abstract class GenericPage<G> extends ViewPage<G> {}");
+		_project.write("RawPage", "@SuppressWarnings(\"rawtypes\") public abstract class RawPage extends ViewPage {}");
 	}
 
 	@AfterClass
 	public static void deleteProject() throws Exception {
-		_project.delete(true, true, new NullProgressMonitor());
+		_project.delete();
 	}
 
 	private static BindingValueKeyPath path(String keyPath, String contextClass) throws Exception {
-		final IType context = _javaProject.findType("p." + contextClass);
-		assertNotNull("p." + contextClass + " exists", context);
-		return new BindingValueKeyPath(keyPath, context, _javaProject, new TypeCache());
+		return _project.path(keyPath, contextClass);
 	}
 
 	private static String lastType(String keyPath, String contextClass) throws Exception {

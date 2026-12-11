@@ -12,6 +12,27 @@ The initial import was commit `d2c9da47` ("Initial ng import").
 
 ## Changes
 
+### Keys are found the way key-value coding finds them
+
+The editor matched a binding by turning each member into one key name and comparing that with the
+binding, case-sensitively. That gave false "There is no key" errors (as errors, which can't be
+lowered) in two shapes, first reported against WOLips (wocommunity/wolips#205):
+
+- A member whose name differs only by case hid the one KVC uses: with a field `aFooBar` and a
+  method `getAFOOBar()`, `$aFOOBar` failed. The exact lookup stopped at the first member matching
+  ignoring case (the field), and the case-sensitive filter then dropped it.
+- An acronym getter couldn't be reached by every key that reaches it at runtime: `getURL()` became
+  the key `URL`, so `uRL` failed, though KVC finds `getURL()` for both.
+
+`TypeCache.getBindingKeys` now goes from the key to the member names KVC tries for it
+(`KeyValueCodingNames`: `getK`, `k`, `isK`, `_getK`, `_k`, `_isK`, then the fields; `setK`,
+`_setK` for writing), compared case-sensitively, over the whole hierarchy, ordered as KVC tries
+them, so `getName()` wins over `name()` and over a field `name`. The keys it returns carry the name
+asked for. A key that only matches ignoring case is still invalid, and so is a getter KVC wouldn't
+derive (`getname` for `name`). ng-objects tries fewer names for writing (`setK`, then the field
+`k`) and orders its fields differently; the editor uses one model for both, as before. The
+keypath tests share a `JavaTestProject` helper.
+
 ### Generic types resolve through any depth of inheritance
 
 A key declared with a type variable (`E selectedObject()` on a generic base page) resolved only
