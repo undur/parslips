@@ -68,6 +68,26 @@ final class AppRegistry {
 		return name == null ? null : _byName.get(name);
 	}
 
+	/**
+	 * The registration belonging to a launch configuration: an app registered under the config's
+	 * or its project's name, else one whose name the config name contains, since config names
+	 * commonly decorate the app name ("JavaMyApp - Local"). Null when none matches.
+	 */
+	static Entry forLaunchConfig(String configName, String projectName) {
+		final List<Entry> all = all();
+		for (final Entry entry : all) {
+			if (entry.name.equalsIgnoreCase(configName) || entry.name.equalsIgnoreCase(projectName)) {
+				return entry;
+			}
+		}
+		for (final Entry entry : all) {
+			if (configName.toLowerCase().contains(entry.name.toLowerCase())) {
+				return entry;
+			}
+		}
+		return null;
+	}
+
 	/** @return a snapshot of all known entries (order unspecified). */
 	static List<Entry> all() {
 		return new ArrayList<>(_byName.values());

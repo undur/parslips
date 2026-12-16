@@ -1,6 +1,5 @@
 package org.objectstyle.wolips.devserver;
 
-import java.util.List;
 import java.util.Map;
 
 import org.eclipse.core.resources.IProject;
@@ -88,7 +87,7 @@ class StatusHandler implements DevServerHandler {
 		}
 
 		// What the app itself announced (see /registerApp), plus whether that port answers now.
-		final AppRegistry.Entry registered = firstRegistered(config.getName(), projectName);
+		final AppRegistry.Entry registered = AppRegistry.forLaunchConfig(config.getName(), projectName);
 		if (registered != null) {
 			b.append(",\"registered\":{\"port\":").append(registered.port);
 			if (registered.pid != null && !registered.pid.isEmpty()) {
@@ -108,22 +107,5 @@ class StatusHandler implements DevServerHandler {
 		}
 		b.append('}');
 		return b.toString();
-	}
-
-	private static AppRegistry.Entry firstRegistered(String configName, String projectName) {
-		final List<AppRegistry.Entry> all = AppRegistry.all();
-		for (final AppRegistry.Entry entry : all) {
-			if (entry.name.equalsIgnoreCase(configName) || entry.name.equalsIgnoreCase(projectName)) {
-				return entry;
-			}
-		}
-		// Config names commonly decorate the app name ("JavaNBServer - Local"); accept a
-		// registered name that the config name contains, so the two conventions meet.
-		for (final AppRegistry.Entry entry : all) {
-			if (configName.toLowerCase().contains(entry.name.toLowerCase())) {
-				return entry;
-			}
-		}
-		return null;
 	}
 }

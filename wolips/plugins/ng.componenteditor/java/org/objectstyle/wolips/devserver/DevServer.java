@@ -126,6 +126,9 @@ public class DevServer {
 			// Start following launch consoles so /console can serve them (incl. post-mortem).
 			ConsoleBuffer.install();
 
+			// Record the apps that stop, for the Running Apps view's history.
+			LaunchHistory.install();
+
 			// Resume the debugger's unasked-for suspensions in dev-server launches (a hang, otherwise).
 			AutoResume.install();
 

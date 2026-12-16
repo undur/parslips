@@ -372,6 +372,8 @@ class LaunchHandler implements DevServerHandler {
 		prefs.putBoolean(ENABLE_STATUS_HANDLERS, false);
 		try {
 			final ILaunch launch = config.launch(mode, new NullProgressMonitor(), false, true);
+			// So the Running Apps view can tell who started it.
+			LaunchOrigins.recordLaunch(launch);
 			// A compile error or uncaught exception in this app fails fast instead of suspending it.
 			AutoResume.register(launch);
 			return launch;

@@ -484,6 +484,11 @@
             class="org.objectstyle.wolips.editor.help.ElementHelpView"
             icon="icons/parsley16.png"
             id="ng.componenteditor.help.ElementHelpView"/>
+      <view name="Running Apps"
+            category="ng.componenteditor.views"
+            class="ng.componenteditor.runningapps.RunningAppsView"
+            icon="icons/parsley16.png"
+            id="ng.componenteditor.runningapps.RunningAppsView"/>
    </extension>
 
 <!-- =================================================================================== -->

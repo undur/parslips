@@ -12,6 +12,35 @@ The initial import was commit `d2c9da47` ("Initial ng import").
 
 ## Changes
 
+### Running Apps view: what's running, where, and who started it
+
+With agents launching and restarting apps, it got hard to keep track of what runs on which port.
+The new Running Apps view (Parsley perspective, next to the Console; or Window → Show View →
+Parsley → Running Apps) lists every running application with its port, runtime, state (Running,
+Starting, Not answering, Suspended), uptime, who started it (you, an agent, or something outside
+Eclipse) and when an agent last worked on it. Actions: open in the browser (also on double-click),
+show its console, restart, stop.
+
+It reads the facts the dev server already keeps for agents, through a public `RunningApps` facade
+(launches, app registrations, port probes, `ActivityLog`, suspended threads). `LaunchOrigins`
+records the launches the dev server makes, so an agent's `/launch` and `/restart` read as "Agent";
+the view's own Restart reads as "You". Restart and Stop go through the same code as `/restart` and
+`/stop`, and a restart keeps a port the app was launched on with `/launch?port=`. The table is
+refreshed every 3 seconds and when a launch starts or ends, with ports probed off the UI thread.
+`AppRegistry.forLaunchConfig` now holds the config-to-registration matching `/status` used.
+
+Each row's icon is its launch mode (Eclipse's run or debug icon, named in the tooltip), and Edit
+Launch Configuration opens Run or Debug Configurations with the app's configuration selected (the
+saved one, even when the app runs on a `/launch?port=` copy). Restart relaunches in the mode the
+app ran in; before, `/restart`'s default made a run-mode app come back in debug mode.
+
+Below the running apps comes the history, greyed out: the latest finished run of each
+configuration, most recently stopped first, with how and when it ended ("Stopped 12 min ago",
+"Exited (code 1) 3 min ago": exit 0 and the stop signals read as stopped). Its Restart reads
+Launch. `LaunchHistory` records a run when its process terminates, keeps one per configuration
+(at most 20), and saves them in the plugin's state location so the history survives restarting
+Eclipse. Deleted configurations drop out; Clear History is in the view menu.
+
 ### Keys are found the way key-value coding finds them
 
 The editor matched a binding by turning each member into one key name and comparing that with the

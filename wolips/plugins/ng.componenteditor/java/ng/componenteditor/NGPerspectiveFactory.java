@@ -9,6 +9,8 @@ import org.eclipse.ui.IPerspectiveFactory;
 import org.eclipse.ui.console.IConsoleConstants;
 import org.eclipse.ui.progress.IProgressConstants;
 
+import ng.componenteditor.runningapps.RunningAppsView;
+
 /**
  * The Parsley perspective — a streamlined layout for WebObjects / ng-objects
  * component development.
@@ -21,6 +23,7 @@ import org.eclipse.ui.progress.IProgressConstants;
  *  │          │                      │          │
  *  │          ├──────────────────────┤          │
  *  │          │ Problems │ Console   │          │
+ *  │          │ Running Apps …       │          │
  *  └──────────┴──────────────────────┴──────────┘
  * </pre>
  */
@@ -43,6 +46,7 @@ public class NGPerspectiveFactory implements IPerspectiveFactory {
 		IFolderLayout bottomFolder = layout.createFolder("bottom", IPageLayout.BOTTOM, 0.75f, editorArea);
 		bottomFolder.addView(IPageLayout.ID_PROBLEM_VIEW);
 		bottomFolder.addView(IConsoleConstants.ID_CONSOLE_VIEW);
+		bottomFolder.addView(RunningAppsView.ID);
 		bottomFolder.addView(JavaUI.ID_JAVADOC_VIEW);
 		bottomFolder.addView(JavaUI.ID_SOURCE_VIEW);
 		bottomFolder.addPlaceholder(NewSearchUI.SEARCH_VIEW_ID);
@@ -69,6 +73,7 @@ public class NGPerspectiveFactory implements IPerspectiveFactory {
 		layout.addShowViewShortcut(JavaUI.ID_JAVADOC_VIEW);
 		layout.addShowViewShortcut(NewSearchUI.SEARCH_VIEW_ID);
 		layout.addShowViewShortcut(IConsoleConstants.ID_CONSOLE_VIEW);
+		layout.addShowViewShortcut(RunningAppsView.ID);
 		layout.addShowViewShortcut(IPageLayout.ID_OUTLINE);
 		layout.addShowViewShortcut(IPageLayout.ID_PROBLEM_VIEW);
 
