@@ -51,6 +51,19 @@ public class RunningAppsLabelsTest {
 	}
 
 	@Test
+	public void stopAllNamesTheAppsAndWhoElseStartedThem() {
+		final RunningApps.App mine = app(1200, true, NOW, 0, Origin.DEVELOPER);
+		final RunningApps.App agents = new RunningApps.App("Other", "Other - Local", "Other", "wo", 1201, null, "run", NOW, Origin.AGENT, null, true, 0, false, null, null);
+		final RunningApps.App outside = new RunningApps.App("Shell", null, null, "ng", 1202, "9", null, null, Origin.OUTSIDE_ECLIPSE, null, true, 0, false, null, null);
+		assertEquals("Stop this app?\n\n\u2022 MyApp (port 1200)", RunningAppsLabels.stopAllQuestion(List.of(mine)));
+		assertEquals("Stop these 3 apps?\n"
+				+ "\n\u2022 MyApp (port 1200)"
+				+ "\n\u2022 Other (port 1201), started by an agent"
+				+ "\n\u2022 Shell (port 1202), started by something outside Eclipse",
+				RunningAppsLabels.stopAllQuestion(List.of(mine, agents, outside)));
+	}
+
+	@Test
 	public void theSummaryLeavesOutTheHistory() {
 		assertEquals("No apps running", RunningAppsLabels.summary(List.of(stopped(NOW, 0))));
 		assertEquals("1 app running", RunningAppsLabels.summary(List.of(app(1200, true, NOW, 0, Origin.DEVELOPER), stopped(NOW, 0))));

@@ -87,6 +87,11 @@ public class RunningAppsView extends ViewPart {
 
 	private Action _stop;
 
+	private Action _stopAll;
+
+	/** The rows last shown, for Stop All; replaced on every refresh. */
+	private List<RunningApps.App> _apps = List.of();
+
 	private Action _refresh;
 
 	private Action _editConfiguration;
@@ -264,6 +269,20 @@ public class RunningAppsView extends ViewPart {
 		};
 		_stop.setImageDescriptor(PlatformUI.getWorkbench().getSharedImages().getImageDescriptor(ISharedImages.IMG_ELCL_STOP));
 
+		// Asks first, naming the apps: it can stop several, and an agent may be using one of them.
+		_stopAll = new Action("Stop All") {
+			@Override
+			public void run() {
+				final List<RunningApps.App> running = _apps.stream().filter(RunningApps.App::running).toList();
+				if (running.isEmpty() || !MessageDialog.openConfirm(getSite().getShell(), "Stop All", RunningAppsLabels.stopAllQuestion(running))) {
+					return;
+				}
+				runInBackground(running.size() == 1 ? "Stopping " + running.get(0).name() : "Stopping " + running.size() + " apps", () -> stopEach(running), "Stop All");
+			}
+		};
+		_stopAll.setImageDescriptor(AbstractUIPlugin.imageDescriptorFromPlugin("org.eclipse.debug.ui", "/icons/full/elcl16/terminate_all_co.png"));
+		_stopAll.setToolTipText("Stop every running app");
+
 		_refresh = new Action("Refresh") {
 			@Override
 			public void run() {
@@ -302,6 +321,7 @@ public class RunningAppsView extends ViewPart {
 		toolBar.add(new Separator());
 		toolBar.add(_restart);
 		toolBar.add(_stop);
+		toolBar.add(_stopAll);
 
 		getViewSite().getActionBars().getMenuManager().add(_refresh);
 		getViewSite().getActionBars().getMenuManager().add(_clearHistory);
@@ -318,6 +338,7 @@ public class RunningAppsView extends ViewPart {
 		menu.add(new Separator());
 		menu.add(_restart);
 		menu.add(_stop);
+		menu.add(_stopAll);
 		menu.add(new Separator());
 		menu.add(_editConfiguration);
 		menu.add(new Separator());
@@ -338,6 +359,7 @@ public class RunningAppsView extends ViewPart {
 		_restart.setText(app == null || running ? "Restart" : "Launch");
 		_restart.setToolTipText(app == null || running ? "Stop the app and launch it again" : "Launch the app again, in the mode it ran in");
 		_stop.setEnabled(running);
+		_stopAll.setEnabled(_apps.stream().anyMatch(RunningApps.App::running));
 		_editConfiguration.setEnabled(app != null && app.configName() != null);
 	}
 
@@ -369,6 +391,28 @@ public class RunningAppsView extends ViewPart {
 		job.setUser(true);
 		job.schedule();
 		refreshSoon();
+	}
+
+	/**
+	 * Stops the apps one after another, as Stop does each. Answers like a single stop: an error
+	 * naming the apps that didn't stop and why, or nothing when they all did.
+	 */
+	private static String stopEach(List<RunningApps.App> apps) {
+		final StringBuilder problems = new StringBuilder();
+		for (final RunningApps.App app : apps) {
+			String answer;
+			try {
+				answer = RunningApps.stop(app);
+			}
+			catch (final Exception e) {
+				answer = "{\"error\":\"" + e.getMessage() + "\"}";
+			}
+			final String problem = RunningAppsLabels.problemIn(answer, "\"stopped\":false");
+			if (problem != null) {
+				problems.append(problems.length() == 0 ? "" : "; ").append(app.name()).append(": ").append(problem);
+			}
+		}
+		return problems.length() == 0 ? "{}" : "{\"error\":\"" + problems.toString().replace("\\", "\\\\").replace("\"", "\\\"") + "\"}";
 	}
 
 	private void refreshSoon() {
@@ -428,6 +472,7 @@ public class RunningAppsView extends ViewPart {
 			return;
 		}
 		final RunningApps.App selected = selectedApp();
+		_apps = apps;
 		_viewer.setInput(apps);
 		// setInput clears the selection; restore it by app (records are new each time).
 		if (selected != null) {

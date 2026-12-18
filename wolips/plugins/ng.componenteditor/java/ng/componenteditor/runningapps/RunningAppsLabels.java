@@ -62,6 +62,28 @@ final class RunningAppsLabels {
 		return "";
 	}
 
+	/**
+	 * Stop All's confirmation: the apps it stops, by name, and which of them an agent started or
+	 * run outside Eclipse, since those are the ones someone else may be relying on.
+	 */
+	static String stopAllQuestion(java.util.List<RunningApps.App> apps) {
+		final StringBuilder b = new StringBuilder(apps.size() == 1 ? "Stop this app?\n" : "Stop these " + apps.size() + " apps?\n");
+		for (final RunningApps.App app : apps) {
+			b.append("\n\u2022 ").append(app.name());
+			if (app.port() != null) {
+				b.append(" (port ").append(app.port()).append(')');
+			}
+			switch (app.origin()) {
+				case AGENT -> b.append(", started by an agent");
+				case OUTSIDE_ECLIPSE -> b.append(", started by something outside Eclipse");
+				case DEVELOPER -> {
+					// Yours: nothing to point out.
+				}
+			}
+		}
+		return b.toString();
+	}
+
 	/** Who started the app. */
 	static String origin(RunningApps.Origin origin) {
 		return switch (origin) {

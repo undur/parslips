@@ -12,6 +12,12 @@ The initial import was commit `d2c9da47` ("Initial ng import").
 
 ## Changes
 
+### Running Apps view: Stop All
+
+A Stop All action (toolbar and context menu) stops every running app in the view, one after the
+other as Stop does. It asks first, listing the apps with their ports and pointing out those an
+agent or something outside Eclipse started; apps that didn't stop are named with the reason.
+
 ### Running Apps view: what's running, where, and who started it
 
 With agents launching and restarting apps, it got hard to keep track of what runs on which port.
