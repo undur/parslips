@@ -39,6 +39,34 @@
 				<p class="tagline">What's new in Parsley Template Editor</p>
 			</div>
 
+			<!-- December 18, 2026 -->
+			<div class="card">
+				<h2 class="date-header">December 18, 2026</h2>
+
+				<div class="changelog-entry">
+					<h3>What's running, and who started it</h3>
+					<p>With agents launching and restarting apps, it's easy to end up with several running at once and lose track of which is on which port. The new <strong>Running Apps</strong> view (in the Parsley perspective next to the Console, or Window &rarr; Show View &rarr; Parsley &rarr; Running Apps) shows them all at a glance.</p>
+					<img src="img/running-apps.png" alt="The Running Apps view: a table of five running apps with their port, runtime (ng-objects or WebObjects), status, uptime, who started them (You or Agent), when an agent last worked on them, and their launch configuration. Above the table: 5 apps running, 2 started by an agent." />
+					<ul>
+						<li><strong>What's running where.</strong> Each app with its port, runtime, state (Running, Starting, Not answering, or Suspended when the debugger holds it), uptime, and its run or debug mode.</li>
+						<li><strong>Who started it.</strong> You, an agent (through the dev server), or something outside Eclipse, and when an agent last worked on it.</li>
+						<li><strong>Actions.</strong> Open in the browser (or double-click), show the console, restart, stop, Stop All, and edit the launch configuration. A restart comes back in the same mode, on the same port.</li>
+						<li><strong>Recently stopped apps</strong> stay listed below, greyed out, with how and when they ended (&ldquo;Exited (code 1) 3 min ago&rdquo;), one click from running again. The history survives restarting Eclipse.</li>
+					</ul>
+					<p>To see the view in a Parsley perspective you already have open, reset it (Window &rarr; Perspective &rarr; Reset Perspective).</p>
+				</div>
+
+				<div class="changelog-entry">
+					<h3>Keys are found the way key-value coding finds them</h3>
+					<p>The editor now looks a binding up exactly as key-value coding does at runtime, trying <code>getName</code>, <code>name</code>, <code>isName</code>, the underscore variants, then fields, in that order. That ends two kinds of false &ldquo;There is no key&rdquo; errors:</p>
+					<ul>
+						<li><strong>Acronym getters.</strong> <code>getURL()</code> is found by <code>$uRL</code> as well as <code>$URL</code>, as at runtime.</li>
+						<li><strong>Members differing only by case.</strong> A field like <code>aFooBar</code> no longer hides a method <code>getAFOOBar()</code> from <code>$aFOOBar</code>.</li>
+					</ul>
+					<p>A key that only matches ignoring case is still reported, as it fails at runtime too.</p>
+				</div>
+			</div>
+
 			<!-- December 9, 2026 -->
 			<div class="card">
 				<h2 class="date-header">December 9, 2026</h2>
