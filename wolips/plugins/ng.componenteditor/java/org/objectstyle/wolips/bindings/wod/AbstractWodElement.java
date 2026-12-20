@@ -466,15 +466,20 @@ public abstract class AbstractWodElement implements IWodElement, Comparable<IWod
 
   /**
    * A WebObjects component that synchronizes its variables with its bindings pushes every
-   * bound key BACK to the parent's keypath after it runs. Bound to a keypath that can't be set
-   * (a computed accessor with no setter), that push fails at render with an
-   * UnknownKeyException from takeValueForKey — though every key on both sides exists, so the
-   * keypath checks above pass it. Reported only when everything is known: the component
-   * certainly synchronizes, its own key is settable (so it is pushed), and the parent keypath
-   * resolves to something that certainly isn't settable.
+   * bound key BACK to the parent's keypath after each phase. The push goes through
+   * validateTakeValueForKeyPath, which only sets a value that differs from the parent's current
+   * one, so it fails (an UnknownKeyException from takeValueForKey) only when the component has
+   * changed the value and the parent keypath can't be set: a computed accessor with no setter.
+   * A component that only reads the value never fails, which is why this has its own severity
+   * ({@link PreferenceConstants#PUSH_BACK_SEVERITY_KEY}, a warning by default) and honors
+   * {@code // VALID}.
+   *
+   * <p>Reported only when everything is known: the component certainly synchronizes, its own key
+   * is settable (so it is pushed), and the parent keypath resolves to something that certainly
+   * isn't settable.
    */
   private void fillInPushBackProblems(IJavaProject javaProject, IType javaFileType, List<WodProblem> problems, TypeCache typeCache) throws JavaModelException {
-    final String severity = BindingValidationPreferences.severity(PreferenceConstants.WOD_API_PROBLEMS_SEVERITY_KEY);
+    final String severity = BindingValidationPreferences.severity(PreferenceConstants.PUSH_BACK_SEVERITY_KEY);
     if (SeverityPolicy.isIgnored(severity)) {
       return;
     }
@@ -486,6 +491,9 @@ public abstract class AbstractWodElement implements IWodElement, Comparable<IWod
       if (!binding.isKeyPath() || binding.getValueNamespace() != null || binding.getValue() == null) {
         continue;
       }
+      if (!binding.shouldValidate() || PushBackProblems.isMarkedValid(binding.getValue())) {
+        continue; // the developer vouched for it with // VALID
+      }
       final BindingValueKeyPath childKey = new BindingValueKeyPath(binding.getName(), elementType, javaProject, typeCache);
       if (!childKey.isValid() || childKey.isAmbiguous() || !childKey.exists() || !childKey.isSettable()) {
         continue; // not a key the component pushes back
@@ -495,8 +503,7 @@ public abstract class AbstractWodElement implements IWodElement, Comparable<IWod
         continue; // reported elsewhere, or can't be known
       }
       if (!parentPath.isSettable() && !BindingReflectionUtils.isKeyValueCodingSettable(parentPath.getTypeBeforeLastKey(), parentPath.getLastBindingKeyName(), typeCache)) {
-        problems.add(new WodBindingValueProblem(this, binding.getName(), elementType.getElementName() + " synchronizes its bindings, so it pushes '" + binding.getName() + "' back to '" + binding.getValue()
-            + "', which can't be set (no setter or field). Bind a settable key, or make " + elementType.getElementName() + " non-synchronizing (extend ERXNonSynchronizingComponent, or return false from synchronizesVariablesWithBindings())",
+        problems.add(new WodBindingValueProblem(this, binding.getName(), PushBackProblems.message(elementType.getElementName(), binding.getName(), binding.getValue()),
             binding.getValuePosition(), binding.getLineNumber(), SeverityPolicy.isWarning(severity)));
       }
     }

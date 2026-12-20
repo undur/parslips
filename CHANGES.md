@@ -12,6 +12,17 @@ The initial import was commit `d2c9da47` ("Initial ng import").
 
 ## Changes
 
+### Push-back to an unsettable keypath: a warning with its own setting
+
+A synchronizing component bound to a keypath with no setter was an error under the shared "WOD API
+Problems" severity, saying the push back fails. It fails only if the component changes the value:
+WebObjects pushes through `validateTakeValueForKeyPath`, which sets only a value that differs from
+the parent's current one, so passing a computed value into a component that just reads it is fine.
+The check now has its own severity, "Push-back to Unsettable Key Path", defaulting to Warning; the
+message says it fails if the value changes; and `// VALID` on the binding (a WOD comment, or the
+end of an inline value) silences it, which the check used to ignore. Message and marker live in
+`PushBackProblems`.
+
 ### Running Apps view: Stop All
 
 A Stop All action (toolbar and context menu) stops every running app in the view, one after the

@@ -62,6 +62,12 @@ public class PreferenceConstants {
 
 	public static final String DEPRECATED_BINDING_SEVERITY_KEY = "DeprecatedBindingSeverityKey";
 
+	/**
+	 * A synchronizing component bound to a keypath that can't be set: its push back fails if the
+	 * component changes the value. A warning by default, since a component that only reads it is fine.
+	 */
+	public static final String PUSH_BACK_SEVERITY_KEY = "PushBackSeverityKey";
+
 	public static final String WOD_MISSING_COMPONENT_SEVERITY_KEY = "WodProblemsSeverityKey";
 
 	public static final String WOD_ERRORS_IN_HTML_SEVERITY_KEY = "WodErrorsInHtmlSeverityKey";
