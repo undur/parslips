@@ -3,6 +3,7 @@ package org.objectstyle.wolips.bindings.wod;
 import static org.junit.Assert.*;
 
 import org.junit.Test;
+import org.objectstyle.wolips.wodclipse.core.util.WodHtmlUtils;
 
 /**
  * The push-back check's message and its {@code // VALID} marker.
@@ -14,6 +15,11 @@ public class PushBackProblemsTest {
 		assertTrue(PushBackProblems.isMarkedValid("person.fullName // VALID"));
 		assertTrue(PushBackProblems.isMarkedValid("person.fullName//VALID"));
 		assertTrue(PushBackProblems.isMarkedValid("person.fullName //  VALID  "));
+	}
+
+	@Test
+	public void theMarkerSurvivesInAnInlineBindingsValue() {
+		assertTrue(PushBackProblems.isMarkedValid(WodHtmlUtils.toBindingValue("$person.fullName // VALID", "$", "").getValue()));
 	}
 
 	@Test

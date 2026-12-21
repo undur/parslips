@@ -39,6 +39,21 @@
 				<p class="tagline">What's new in Parsley Template Editor</p>
 			</div>
 
+			<!-- December 21, 2026 -->
+			<div class="card">
+				<h2 class="date-header">December 21, 2026</h2>
+
+				<div class="changelog-entry">
+					<h3>A gentler check for values a component can't push back</h3>
+					<p>A component that synchronizes its bindings pushes them back to the page using it. When the key it's bound to can't be set, like a computed <code>fullName()</code>, the editor marked the binding as an error. But the push only fails if the component changes the value, so passing a computed value to a component that just reads it is fine.</p>
+					<ul>
+						<li><strong>A warning, with its own setting.</strong> It no longer shares the &ldquo;WOD API Problems&rdquo; severity. Set &ldquo;Push-back to Unsettable Key Path&rdquo; to error, warning or ignore under <strong>Preferences &rarr; Parsley &rarr; Validation</strong>.</li>
+						<li><strong>Vouch for a single binding.</strong> End it with <code>// VALID</code>, inline (<code>name="$person.fullName // VALID"</code>) or in the WOD file, and it's no longer reported.</li>
+						<li><strong>A message that says when it fails</strong>, and what to do about it if the component does change the value.</li>
+					</ul>
+				</div>
+			</div>
+
 			<!-- December 18, 2026 -->
 			<div class="card">
 				<h2 class="date-header">December 18, 2026</h2>
